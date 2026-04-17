@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Route Planner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- Header -->
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="logo">
+        <span class="logo-icon">◈</span>
+        <span class="logo-text">RouteIQ</span>
+      </div>
+      <div class="header-badge">TSP · ACO Algorithm</div>
+    </div>
+  </header>
+
+  <!-- Main Layout -->
+  <main class="main-layout">
+
+    <!-- Left Panel: Controls -->
+    <aside class="panel panel-controls" id="controlPanel">
+      <div class="panel-header">
+        <h2 class="panel-title">Route Setup</h2>
+        <p class="panel-subtitle">Define your starting point and destinations</p>
+      </div>
+
+      <!-- Start Node -->
+      <section class="form-section">
+        <label class="form-label">
+          <span class="label-icon">◉</span> Starting Point
+        </label>
+        <div class="input-row">
+          <input type="text" id="startNodeName" class="input-field" placeholder="e.g. Home" maxlength="20" />
+          <button class="btn-add-start" id="btnSetStart" title="Set as start">Set</button>
+        </div>
+        <div class="hint-text" id="startHint">No starting point set yet.</div>
+      </section>
+
+      <!-- Add Destination -->
+      <section class="form-section">
+        <label class="form-label">
+          <span class="label-icon">⊕</span> Add Destination
+        </label>
+        <div class="input-row">
+          <input type="text" id="destName" class="input-field" placeholder="City / Place name" maxlength="20" />
+        </div>
+        <div class="input-row" style="margin-top:8px;">
+          <input type="number" id="destDist" class="input-field input-short" placeholder="Distance from start (km)" min="1" max="9999" />
+          <button class="btn-add-dest" id="btnAddDest" title="Add destination">+ Add</button>
+        </div>
+        <div class="hint-text" id="addHint">Add at least 2 destinations.</div>
+      </section>
+
+      <!-- Distance Matrix Section -->
+      <section class="form-section" id="matrixSection" style="display:none;">
+        <label class="form-label">
+          <span class="label-icon">⊞</span> Inter-city Distances
+        </label>
+        <p class="hint-text">Enter distances between each pair of destinations.</p>
+        <div class="matrix-container" id="matrixContainer"></div>
+      </section>
+
+      <!-- Destination List -->
+      <section class="form-section" id="destListSection" style="display:none;">
+        <label class="form-label">
+          <span class="label-icon">≡</span> Destinations
+        </label>
+        <ul class="dest-list" id="destList"></ul>
+      </section>
+
+      <!-- Algorithm Selector -->
+      <section class="form-section">
+        <label class="form-label">
+          <span class="label-icon">⚙</span> Algorithm
+        </label>
+        <div class="algo-tabs" id="algoTabs">
+          <button class="algo-tab active" data-algo="aco">ACO</button>
+          <button class="algo-tab" data-algo="nn">Nearest Neighbor</button>
+          <button class="algo-tab" data-algo="2opt">2-Opt</button>
+        </div>
+        <div class="algo-desc" id="algoDesc">
+          <strong>Ant Colony Optimization</strong> — Simulates ants depositing pheromones to find near-optimal paths through probabilistic exploration.
+        </div>
+      </section>
+
+      <!-- Action Buttons -->
+      <div class="action-buttons">
+        <button class="btn-primary" id="btnSolve">
+          <span class="btn-icon">▶</span> Solve Route
+        </button>
+        <button class="btn-secondary" id="btnReset">
+          <span class="btn-icon">↺</span> Reset
+        </button>
+      </div>
+
+      <!-- Speed control -->
+      <section class="form-section" style="margin-top:0;">
+        <label class="form-label">
+          <span class="label-icon">⏱</span> Animation Speed
+        </label>
+        <div class="speed-row">
+          <span class="speed-label">Slow</span>
+          <input type="range" id="speedSlider" class="speed-slider" min="1" max="5" value="3" />
+          <span class="speed-label">Fast</span>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Center: Graph Canvas -->
+    <section class="panel panel-canvas">
+      <div class="canvas-header">
+        <h2 class="panel-title">Graph Visualization</h2>
+        <div class="canvas-status" id="canvasStatus">Add nodes to begin</div>
+      </div>
+
+      <div class="svg-wrapper" id="svgWrapper">
+        <svg id="routeSvg" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#e05c2a" />
+            </marker>
+            <marker id="arrowhead-grey" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+              <polygon points="0 0, 8 3, 0 6" fill="#c0b8af" />
+            </marker>
+            <filter id="glow">
+              <feGaussianBlur stdDeviation="3" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <filter id="nodeShadow">
+              <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="rgba(0,0,0,0.15)" />
+            </filter>
+          </defs>
+          <!-- Edges layer -->
+          <g id="edgesLayer"></g>
+          <!-- Animated path layer -->
+          <g id="animLayer"></g>
+          <!-- Nodes layer -->
+          <g id="nodesLayer"></g>
+          <!-- Labels layer -->
+          <g id="labelsLayer"></g>
+        </svg>
+        <!-- Empty state -->
+        <div class="empty-state" id="emptyState">
+          <div class="empty-icon">◈</div>
+          <p>Your route graph will appear here.<br/>Add a starting point and destinations to begin.</p>
+        </div>
+      </div>
+
+      <!-- Legend -->
+      <div class="legend" id="legendBar">
+        <div class="legend-item"><span class="legend-dot dot-start"></span> Start</div>
+        <div class="legend-item"><span class="legend-dot dot-dest"></span> Destination</div>
+        <div class="legend-item"><span class="legend-dot dot-visited"></span> Visited</div>
+        <div class="legend-item"><span class="legend-dot dot-active"></span> Active Path</div>
+      </div>
+    </section>
+
+    <!-- Right Panel: Results -->
+    <aside class="panel panel-results" id="resultsPanel">
+      <div class="panel-header">
+        <h2 class="panel-title">Route Analysis</h2>
+        <p class="panel-subtitle">Live metrics as the algorithm runs</p>
+      </div>
+
+      <!-- Live Cost -->
+      <div class="metric-card" id="metricCost">
+        <div class="metric-label">Total Distance</div>
+        <div class="metric-value" id="totalDist">—</div>
+        <div class="metric-unit">km</div>
+      </div>
+
+      <!-- Steps Count -->
+      <div class="metric-card" id="metricSteps">
+        <div class="metric-label">Steps Taken</div>
+        <div class="metric-value" id="stepCount">—</div>
+        <div class="metric-unit">nodes visited</div>
+      </div>
+
+      <!-- Algorithm Status -->
+      <div class="status-card" id="algoStatusCard">
+        <div class="status-dot" id="statusDot"></div>
+        <div class="status-text" id="statusText">Ready to solve</div>
+      </div>
+
+      <!-- Route Steps Log -->
+      <section class="form-section">
+        <label class="form-label">
+          <span class="label-icon">↪</span> Path Log
+        </label>
+        <div class="path-log" id="pathLog">
+          <div class="log-empty">No route computed yet.</div>
+        </div>
+      </section>
+
+      <!-- Best Route Summary -->
+      <section class="form-section" id="routeSummary" style="display:none;">
+        <label class="form-label">
+          <span class="label-icon">★</span> Optimal Route
+        </label>
+        <div class="route-summary-card" id="routeSummaryContent"></div>
+      </section>
+    </aside>
+
+  </main>
+
+  <!-- Toast notification -->
+  <div class="toast" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
